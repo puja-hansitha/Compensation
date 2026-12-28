@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getRequest, submitDecision, updateRequest, getDepartments, getAdminUsers } from '../services/api.js';
+import { getRequest, submitDecision, updateRequest, getDepartments, getActivityIncharges } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 
@@ -83,9 +83,7 @@ export default function RequestDetailPage() {
       department_id:        request.department.id,
     });
     getDepartments().then(setDepartments).catch(() => {});
-    getAdminUsers({ role: 'activity_incharge' })
-      .then(res => setIncharges(res.results ?? []))
-      .catch(() => {});
+    getActivityIncharges().then(setIncharges).catch(() => {});
     setEditing(true);
   }
 

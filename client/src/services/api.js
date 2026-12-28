@@ -71,4 +71,7 @@ export const createAdminClass = data =>
 export const getDepartments = () =>
   api.get('/admin/departments').then(r => r.data.data);
 
+export const getActivityIncharges = () =>
+  api.get('/admin/activity-incharges').then(r => r.data.data);
+
 export default api;

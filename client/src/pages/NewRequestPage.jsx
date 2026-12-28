@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createRequest, getDepartments, getAdminUsers } from '../services/api.js';
+import { createRequest, getDepartments, getActivityIncharges } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function NewRequestPage() {
@@ -26,9 +26,7 @@ export default function NewRequestPage() {
 
   useEffect(() => {
     getDepartments().then(setDepartments).catch(() => {});
-    getAdminUsers({ role: 'activity_incharge' })
-      .then(res => setActivityIncharges(res.results ?? []))
-      .catch(() => {});
+    getActivityIncharges().then(setActivityIncharges).catch(() => {});
   }, []);
 
   function set(field) {

@@ -15,4 +15,7 @@ router.post(   '/classes',     authenticate, authorize('admin'), ctrl.createClas
 // Departments endpoint (used by the frontend's new-request form)
 router.get(    '/departments', authenticate, ctrl.listDepartments);
 
+// All authenticated users can fetch activity in-charges (needed by the new-request form)
+router.get(    '/activity-incharges', authenticate, ctrl.listActivityIncharges);
+
 module.exports = router;

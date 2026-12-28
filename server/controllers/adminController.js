@@ -154,4 +154,16 @@ async function listDepartments(req, res) {
   }
 }
 
-module.exports = { listUsers, createUser, updateUser, deactivateUser, listClasses, createClass, listDepartments };
+async function listActivityIncharges(req, res) {
+  try {
+    const rows = db.prepare(
+      "SELECT id, name FROM users WHERE role = 'activity_incharge' AND is_active = 1 ORDER BY name"
+    ).all();
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('admin listActivityIncharges error:', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+}
+
+module.exports = { listUsers, createUser, updateUser, deactivateUser, listClasses, createClass, listDepartments, listActivityIncharges };

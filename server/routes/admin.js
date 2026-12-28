@@ -1,0 +1,18 @@
+const express      = require('express');
+const router       = express.Router();
+const authenticate = require('../middleware/authenticate');
+const authorize    = require('../middleware/authorize');
+const ctrl         = require('../controllers/adminController');
+
+router.get(    '/users',       authenticate, authorize('admin'), ctrl.listUsers);
+router.post(   '/users',       authenticate, authorize('admin'), ctrl.createUser);
+router.put(    '/users/:id',   authenticate, authorize('admin'), ctrl.updateUser);
+router.delete( '/users/:id',   authenticate, authorize('admin'), ctrl.deactivateUser);
+
+router.get(    '/classes',     authenticate, authorize('admin'), ctrl.listClasses);
+router.post(   '/classes',     authenticate, authorize('admin'), ctrl.createClass);
+
+// Departments endpoint (used by the frontend's new-request form)
+router.get(    '/departments', authenticate, ctrl.listDepartments);
+
+module.exports = router;

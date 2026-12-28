@@ -1,0 +1,315 @@
+import { useEffect, useState } from 'react';
+import {
+  getAdminUsers, createAdminUser, updateAdminUser, deactivateAdminUser,
+  getAdminClasses, createAdminClass, getDepartments,
+} from '../services/api.js';
+
+const ROLES = ['student', 'activity_incharge', 'year_incharge', 'hod', 'class_teacher', 'admin'];
+
+function UserTab() {
+  const [data,    setData]    = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error,   setError]   = useState('');
+  const [roleFilter, setRoleFilter] = useState('');
+  const [page,    setPage]    = useState(1);
+
+  const [showForm, setShowForm] = useState(false);
+  const [form,     setForm]     = useState({ name: '', email: '', password: '', role: 'student' });
+  const [saving,   setSaving]   = useState(false);
+  const [formErr,  setFormErr]  = useState('');
+
+  function load() {
+    setLoading(true);
+    const params = { page };
+    if (roleFilter) params.role = roleFilter;
+    getAdminUsers(params)
+      .then(setData)
+      .catch(() => setError('Failed to load users.'))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(load, [page, roleFilter]);
+
+  function set(field) {
+    return e => setForm(f => ({ ...f, [field]: e.target.value }));
+  }
+
+  async function handleCreate(e) {
+    e.preventDefault();
+    setFormErr('');
+    setSaving(true);
+    try {
+      await createAdminUser(form);
+      setForm({ name: '', email: '', password: '', role: 'student' });
+      setShowForm(false);
+      load();
+    } catch (err) {
+      setFormErr(err.response?.data?.message ?? 'Failed to create user.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDeactivate(id) {
+    if (!window.confirm('Deactivate this account?')) return;
+    try {
+      await deactivateAdminUser(id);
+      load();
+    } catch {
+      setError('Failed to deactivate user.');
+    }
+  }
+
+  return (
+    <div>
+      <div className="page-header">
+        <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
+          <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}>
+            <option value="">All roles</option>
+            {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+          </select>
+        </div>
+        <button className="btn btn-primary" onClick={() => setShowForm(s => !s)}>
+          {showForm ? 'Cancel' : '+ Add User'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="card" style={{ marginBottom: '1.5rem' }}>
+          <h3>New User</h3>
+          <form onSubmit={handleCreate} className="form">
+            {formErr && <div className="alert alert-error">{formErr}</div>}
+            <div className="form-row">
+              <div className="form-group">
+                <label>Name *</label>
+                <input type="text" value={form.name} onChange={set('name')} required />
+              </div>
+              <div className="form-group">
+                <label>Email *</label>
+                <input type="email" value={form.email} onChange={set('email')} required />
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Password *</label>
+                <input type="password" value={form.password} onChange={set('password')} required />
+              </div>
+              <div className="form-group">
+                <label>Role *</label>
+                <select value={form.role} onChange={set('role')}>
+                  {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? 'Creating…' : 'Create User'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {error   && <div className="alert alert-error">{error}</div>}
+      {loading && <p className="muted">Loading…</p>}
+
+      {!loading && data && (
+        <>
+          <table className="table">
+            <thead>
+              <tr><th>Name</th><th>Email</th><th>Role</th><th>Roll No</th><th>Active</th><th></th></tr>
+            </thead>
+            <tbody>
+              {data.results.map(u => (
+                <tr key={u.id} style={{ opacity: u.is_active ? 1 : 0.5 }}>
+                  <td>{u.name}</td>
+                  <td>{u.email}</td>
+                  <td>{u.role}</td>
+                  <td>{u.roll_no ?? '—'}</td>
+                  <td>{u.is_active ? '✓' : '✗'}</td>
+                  <td>
+                    {u.is_active && (
+                      <button className="btn btn-sm btn-danger" onClick={() => handleDeactivate(u.id)}>
+                        Deactivate
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+
+          <div className="pagination">
+            <button className="btn btn-sm btn-outline" disabled={page <= 1}
+              onClick={() => setPage(p => p - 1)}>← Prev</button>
+            <span>Page {page}</span>
+            <button className="btn btn-sm btn-outline" disabled={data.results.length < 20}
+              onClick={() => setPage(p => p + 1)}>Next →</button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ClassTab() {
+  const [classes,  setClasses]  = useState([]);
+  const [depts,    setDepts]    = useState([]);
+  const [staff,    setStaff]    = useState([]);
+  const [loading,  setLoading]  = useState(true);
+  const [error,    setError]    = useState('');
+  const [showForm, setShowForm] = useState(false);
+  const [form,     setForm]     = useState({
+    department_id: '', year: '', section: '', class_teacher_id: '', year_incharge_id: '',
+  });
+  const [saving,   setSaving]   = useState(false);
+  const [formErr,  setFormErr]  = useState('');
+
+  function load() {
+    setLoading(true);
+    Promise.all([
+      getAdminClasses(),
+      getDepartments(),
+      getAdminUsers({ role: 'class_teacher' }).then(d => d.results ?? []),
+    ])
+      .then(([cls, dep, ct]) => { setClasses(cls); setDepts(dep); setStaff(ct); })
+      .catch(() => setError('Failed to load data.'))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(load, []);
+
+  function set(field) {
+    return e => setForm(f => ({ ...f, [field]: e.target.value }));
+  }
+
+  async function handleCreate(e) {
+    e.preventDefault();
+    setFormErr('');
+    setSaving(true);
+    try {
+      await createAdminClass({
+        department_id:    Number(form.department_id),
+        year:             Number(form.year),
+        section:          form.section,
+        class_teacher_id: form.class_teacher_id ? Number(form.class_teacher_id) : null,
+        year_incharge_id: form.year_incharge_id ? Number(form.year_incharge_id) : null,
+      });
+      setForm({ department_id: '', year: '', section: '', class_teacher_id: '', year_incharge_id: '' });
+      setShowForm(false);
+      load();
+    } catch (err) {
+      setFormErr(err.response?.data?.message ?? 'Failed to create class.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // Also fetch year_incharges for the form
+  const [yiStaff, setYiStaff] = useState([]);
+  useEffect(() => {
+    getAdminUsers({ role: 'year_incharge' }).then(d => setYiStaff(d.results ?? [])).catch(() => {});
+  }, []);
+
+  return (
+    <div>
+      <div className="page-header">
+        <span />
+        <button className="btn btn-primary" onClick={() => setShowForm(s => !s)}>
+          {showForm ? 'Cancel' : '+ Add Class'}
+        </button>
+      </div>
+
+      {showForm && (
+        <div className="card" style={{ marginBottom: '1.5rem' }}>
+          <h3>New Class</h3>
+          <form onSubmit={handleCreate} className="form">
+            {formErr && <div className="alert alert-error">{formErr}</div>}
+            <div className="form-row">
+              <div className="form-group">
+                <label>Department *</label>
+                <select value={form.department_id} onChange={set('department_id')} required>
+                  <option value="">Select</option>
+                  {depts.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Year *</label>
+                <input type="number" min="1" max="4" value={form.year} onChange={set('year')} required />
+              </div>
+              <div className="form-group">
+                <label>Section *</label>
+                <input type="text" maxLength={1} value={form.section} onChange={set('section')} required placeholder="A" />
+              </div>
+            </div>
+            <div className="form-row">
+              <div className="form-group">
+                <label>Class Teacher</label>
+                <select value={form.class_teacher_id} onChange={set('class_teacher_id')}>
+                  <option value="">None</option>
+                  {staff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </div>
+              <div className="form-group">
+                <label>Year In-charge</label>
+                <select value={form.year_incharge_id} onChange={set('year_incharge_id')}>
+                  <option value="">None</option>
+                  {yiStaff.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div className="form-actions">
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? 'Creating…' : 'Create Class'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {error   && <div className="alert alert-error">{error}</div>}
+      {loading && <p className="muted">Loading…</p>}
+
+      {!loading && (
+        <table className="table">
+          <thead>
+            <tr><th>Department</th><th>Year</th><th>Section</th><th>Class Teacher</th><th>Year In-charge</th></tr>
+          </thead>
+          <tbody>
+            {classes.map(c => (
+              <tr key={c.id}>
+                <td>{c.department.name}</td>
+                <td>{c.year}</td>
+                <td>{c.section}</td>
+                <td>{c.class_teacher?.name ?? '—'}</td>
+                <td>{c.year_incharge?.name ?? '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
+export default function AdminPage() {
+  const [tab, setTab] = useState('users');
+
+  return (
+    <div className="container">
+      <div className="page-header">
+        <h1>Admin Panel</h1>
+      </div>
+
+      <div className="tabs">
+        <button className={`tab ${tab === 'users'   ? 'tab-active' : ''}`} onClick={() => setTab('users')}>Users</button>
+        <button className={`tab ${tab === 'classes' ? 'tab-active' : ''}`} onClick={() => setTab('classes')}>Classes</button>
+      </div>
+
+      <div style={{ marginTop: '1.5rem' }}>
+        {tab === 'users'   && <UserTab />}
+        {tab === 'classes' && <ClassTab />}
+      </div>
+    </div>
+  );
+}

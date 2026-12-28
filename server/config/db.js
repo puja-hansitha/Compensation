@@ -1,14 +1,12 @@
-const mysql = require('mysql2/promise');
+const Database = require('better-sqlite3');
+const path     = require('path');
 
-const pool = mysql.createPool({
-  host:     process.env.DB_HOST     || 'localhost',
-  port:     process.env.DB_PORT     || 3306,
-  database: process.env.DB_NAME     || 'compensation_db',
-  user:     process.env.DB_USER     || 'root',
-  password: process.env.DB_PASSWORD || '',
-  waitForConnections: true,
-  connectionLimit:    10,
-  queueLimit:         0,
-});
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, '../../db/compensation.db');
 
-module.exports = pool;
+const db = new Database(DB_PATH);
+
+// Performance pragmas
+db.pragma('journal_mode = WAL');
+db.pragma('foreign_keys = ON');
+
+module.exports = db;

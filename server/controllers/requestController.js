@@ -1,9 +1,9 @@
 const Request = require('../models/Request');
-const pool    = require('../config/db');
+const db      = require('../config/db');
 
 async function list(req, res) {
   try {
-    const result = await Request.list(req.query, req.user);
+    const result = Request.list(req.query, req.user);
     return res.json({ success: true, data: result });
   } catch (err) {
     console.error('request list error:', err);
@@ -13,12 +13,11 @@ async function list(req, res) {
 
 async function getById(req, res) {
   try {
-    const request = await Request.findById(req.params.id);
+    const request = Request.findById(req.params.id);
     if (!request) {
       return res.status(404).json({ success: false, message: 'Request not found.' });
     }
 
-    // Access check
     const { userId, role, classId } = req.user;
     let hasAccess = false;
 
@@ -28,26 +27,25 @@ async function getById(req, res) {
       hasAccess = request.participants.some(p => p.id === userId);
     } else if (role === 'activity_incharge') {
       hasAccess = request.activity_incharge.id === userId;
-    } else if (role === 'year_incharge' || role === 'hod') {
-      // Check department match
-      const [deptRows] = await pool.query(
-        role === 'hod'
-          ? 'SELECT 1 FROM departments WHERE id = ? AND hod_id = ?'
-          : 'SELECT 1 FROM classes WHERE department_id = ? AND year_incharge_id = ?',
-        [request.department.id, userId]
-      );
-      hasAccess = deptRows.length > 0;
+    } else if (role === 'year_incharge') {
+      const row = db.prepare(
+        'SELECT 1 FROM classes WHERE department_id = ? AND year_incharge_id = ?'
+      ).get(request.department.id, userId);
+      hasAccess = !!row;
+    } else if (role === 'hod') {
+      const row = db.prepare(
+        'SELECT 1 FROM departments WHERE id = ? AND hod_id = ?'
+      ).get(request.department.id, userId);
+      hasAccess = !!row;
     } else if (role === 'class_teacher') {
       hasAccess = request.participants.some(p => p.class_id === classId);
-      // If class_id not on participant object, re-check via DB
       if (!hasAccess) {
-        const [rows] = await pool.query(
+        const row = db.prepare(
           `SELECT 1 FROM request_students rs
            JOIN users u ON rs.student_id = u.id
-           WHERE rs.request_id = ? AND u.class_id = ? LIMIT 1`,
-          [request.id, classId]
-        );
-        hasAccess = rows.length > 0;
+           WHERE rs.request_id = ? AND u.class_id = ? LIMIT 1`
+        ).get(request.id, classId);
+        hasAccess = !!row;
       }
     }
 
@@ -65,15 +63,8 @@ async function getById(req, res) {
 async function create(req, res) {
   try {
     const {
-      department_id,
-      activity_incharge_id,
-      purpose,
-      start_date,
-      days,
-      start_time,
-      end_time,
-      undertaking_accepted,
-      participants = [],
+      department_id, activity_incharge_id, purpose, start_date, days,
+      start_time, end_time, undertaking_accepted, participants = [],
     } = req.body;
 
     if (!department_id || !activity_incharge_id || !purpose || !start_date || !days || !start_time || !end_time) {
@@ -83,18 +74,16 @@ async function create(req, res) {
       return res.status(400).json({ success: false, message: 'You must accept the undertaking to submit.' });
     }
 
-    // Validate activity_incharge_id role
-    const [aiRows] = await pool.query(
-      "SELECT id FROM users WHERE id = ? AND role = 'activity_incharge' AND is_active = TRUE",
-      [activity_incharge_id]
-    );
-    if (!aiRows.length) {
+    const ai = db.prepare(
+      "SELECT id FROM users WHERE id = ? AND role = 'activity_incharge' AND is_active = 1"
+    ).get(activity_incharge_id);
+    if (!ai) {
       return res.status(400).json({ success: false, message: 'Invalid activity in-charge selected.' });
     }
 
     const participantIds = participants.map(p => p.student_id).filter(Boolean);
 
-    const result = await Request.create(
+    const result = Request.create(
       { created_by: req.user.userId, department_id, activity_incharge_id,
         purpose, start_date, days, start_time, end_time, undertaking_accepted },
       participantIds
@@ -110,9 +99,8 @@ async function create(req, res) {
 async function update(req, res) {
   try {
     const requestId = req.params.id;
+    const existing  = Request.findById(requestId);
 
-    // Fetch current request
-    const existing = await Request.findById(requestId);
     if (!existing) {
       return res.status(404).json({ success: false, message: 'Request not found.' });
     }
@@ -126,12 +114,11 @@ async function update(req, res) {
     const { purpose, start_date, days, start_time, end_time, activity_incharge_id, participants } = req.body;
     const participantIds = participants ? participants.map(p => p.student_id).filter(Boolean) : null;
 
-    // Always include the submitter in participants
-    if (participantIds) {
-      if (!participantIds.includes(req.user.userId)) participantIds.unshift(req.user.userId);
+    if (participantIds && !participantIds.includes(req.user.userId)) {
+      participantIds.unshift(req.user.userId);
     }
 
-    const result = await Request.update(
+    const result = Request.update(
       requestId,
       { purpose, start_date, days, start_time, end_time, activity_incharge_id },
       participantIds

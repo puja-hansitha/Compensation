@@ -1,12 +1,12 @@
 const bcrypt = require('bcryptjs');
 const User   = require('../models/User');
-const pool   = require('../config/db');
+const db     = require('../config/db');
 
 // ── Users ─────────────────────────────────────────────────────────────────────
 
 async function listUsers(req, res) {
   try {
-    const result = await User.list(req.query);
+    const result = User.list(req.query);
     return res.json({ success: true, data: result });
   } catch (err) {
     console.error('admin listUsers error:', err);
@@ -28,11 +28,11 @@ async function createUser(req, res) {
     }
 
     const password_hash = await bcrypt.hash(password, 10);
-    const user = await User.create({ name, email, password_hash, role, roll_no, class_id });
+    const user = User.create({ name, email, password_hash, role, roll_no, class_id });
 
     return res.status(201).json({ success: true, data: user });
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ success: false, message: 'Email or roll number already exists.' });
     }
     console.error('admin createUser error:', err);
@@ -43,11 +43,11 @@ async function createUser(req, res) {
 async function updateUser(req, res) {
   try {
     const { name, email, role, class_id, roll_no } = req.body;
-    const user = await User.update(req.params.id, { name, email, role, class_id, roll_no });
+    const user = User.update(req.params.id, { name, email, role, class_id, roll_no });
     if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
     return res.json({ success: true, data: user });
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ success: false, message: 'Email or roll number already exists.' });
     }
     console.error('admin updateUser error:', err);
@@ -57,7 +57,7 @@ async function updateUser(req, res) {
 
 async function deactivateUser(req, res) {
   try {
-    const user = await User.deactivate(req.params.id);
+    const user = User.deactivate(req.params.id);
     if (!user) return res.status(404).json({ success: false, message: 'User not found.' });
     return res.json({ success: true, data: { id: user.id, is_active: user.is_active } });
   } catch (err) {
@@ -70,7 +70,7 @@ async function deactivateUser(req, res) {
 
 async function listClasses(req, res) {
   try {
-    const [rows] = await pool.query(
+    const rows = db.prepare(
       `SELECT c.id, c.year, c.section,
               d.id AS dept_id, d.name AS dept_name,
               ct.id AS ct_id, ct.name AS ct_name,
@@ -80,15 +80,15 @@ async function listClasses(req, res) {
        LEFT JOIN users ct ON c.class_teacher_id = ct.id
        LEFT JOIN users yi ON c.year_incharge_id = yi.id
        ORDER BY d.name, c.year, c.section`
-    );
+    ).all();
 
     const data = rows.map(r => ({
-      id:         r.id,
-      year:       r.year,
-      section:    r.section,
-      department: { id: r.dept_id, name: r.dept_name },
-      class_teacher:  r.ct_id  ? { id: r.ct_id,  name: r.ct_name  } : null,
-      year_incharge:  r.yi_id  ? { id: r.yi_id,  name: r.yi_name  } : null,
+      id:            r.id,
+      year:          r.year,
+      section:       r.section,
+      department:    { id: r.dept_id, name: r.dept_name },
+      class_teacher: r.ct_id ? { id: r.ct_id, name: r.ct_name } : null,
+      year_incharge: r.yi_id ? { id: r.yi_id, name: r.yi_name } : null,
     }));
 
     return res.json({ success: true, data });
@@ -106,12 +106,11 @@ async function createClass(req, res) {
       return res.status(400).json({ success: false, message: 'department_id, year, and section are required.' });
     }
 
-    const [result] = await pool.query(
-      'INSERT INTO classes (department_id, year, section, class_teacher_id, year_incharge_id) VALUES (?, ?, ?, ?, ?)',
-      [department_id, year, section, class_teacher_id || null, year_incharge_id || null]
-    );
+    const result = db.prepare(
+      'INSERT INTO classes (department_id, year, section, class_teacher_id, year_incharge_id) VALUES (?, ?, ?, ?, ?)'
+    ).run(department_id, year, section, class_teacher_id || null, year_incharge_id || null);
 
-    const [[cls]] = await pool.query(
+    const cls = db.prepare(
       `SELECT c.id, c.year, c.section,
               d.id AS dept_id, d.name AS dept_name,
               ct.id AS ct_id, ct.name AS ct_name,
@@ -120,9 +119,8 @@ async function createClass(req, res) {
        JOIN departments d ON c.department_id = d.id
        LEFT JOIN users ct ON c.class_teacher_id = ct.id
        LEFT JOIN users yi ON c.year_incharge_id = yi.id
-       WHERE c.id = ?`,
-      [result.insertId]
-    );
+       WHERE c.id = ?`
+    ).get(result.lastInsertRowid);
 
     return res.status(201).json({
       success: true,
@@ -136,7 +134,7 @@ async function createClass(req, res) {
       },
     });
   } catch (err) {
-    if (err.code === 'ER_DUP_ENTRY') {
+    if (err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(400).json({ success: false, message: 'A class with this department/year/section already exists.' });
     }
     console.error('admin createClass error:', err);
@@ -148,7 +146,7 @@ async function createClass(req, res) {
 
 async function listDepartments(req, res) {
   try {
-    const [rows] = await pool.query('SELECT id, name FROM departments ORDER BY name');
+    const rows = db.prepare('SELECT id, name FROM departments ORDER BY name').all();
     return res.json({ success: true, data: rows });
   } catch (err) {
     console.error('admin listDepartments error:', err);

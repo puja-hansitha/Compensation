@@ -1,4 +1,9 @@
 require('dotenv').config();
+
+// Initialise (and seed) the SQLite database before anything else
+const initDb = require('../db/init');
+initDb();
+
 const express = require('express');
 const cors    = require('cors');
 
@@ -15,18 +20,15 @@ app.use(cors({
 }));
 app.use(express.json());
 
-// Routes
 app.use('/api/auth',       authRoutes);
 app.use('/api/requests',   requestRoutes);
 app.use('/api/attendance', attendanceRoutes);
 app.use('/api/admin',      adminRoutes);
 
-// 404
 app.use((req, res) => {
   res.status(404).json({ success: false, message: 'Route not found.' });
 });
 
-// Global error handler
 app.use((err, req, res, _next) => {
   console.error('Unhandled error:', err);
   res.status(500).json({ success: false, message: 'Internal server error.' });

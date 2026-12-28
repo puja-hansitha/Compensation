@@ -1,154 +1,143 @@
 import { useEffect, useState } from 'react';
-import { getRequests, getAttendance, markAttendance } from '../services/api.js';
+import { getClassSummary } from '../services/api.js';
+import StatusBadge from '../components/StatusBadge.jsx';
 
-export default function AttendancePage() {
-  const [requests,  setRequests]  = useState([]);
-  const [selected,  setSelected]  = useState(null); // request id
-  const [attData,   setAttData]   = useState(null);
-  const [checked,   setChecked]   = useState({});   // { rsId_date: bool }
-  const [loading,   setLoading]   = useState(true);
-  const [attLoad,   setAttLoad]   = useState(false);
-  const [saving,    setSaving]    = useState(false);
-  const [error,     setError]     = useState('');
-  const [saveMsg,   setSaveMsg]   = useState('');
-  const [saveDate,  setSaveDate]  = useState('');
+const COMP_LABELS = {
+  full:    { label: 'Full compensation',     cls: 'badge-approved' },
+  partial: { label: 'Partial compensation',  cls: 'badge-pending_final' },
+  none:    { label: 'No compensation yet',   cls: 'badge-pending_activity' },
+};
+
+function CompBadge({ status }) {
+  if (!status) return null;
+  const { label, cls } = COMP_LABELS[status] ?? {};
+  return <span className={`badge ${cls}`}>{label}</span>;
+}
+
+export default function ClassTeacherPage() {
+  const [data,    setData]    = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error,   setError]   = useState('');
+  const [tab,     setTab]     = useState('approved'); // 'approved' | 'pending' | 'all'
 
   useEffect(() => {
-    getRequests()
-      .then(d => setRequests(d.results))
-      .catch(() => setError('Failed to load requests.'))
+    getClassSummary()
+      .then(setData)
+      .catch(() => setError('Failed to load data.'))
       .finally(() => setLoading(false));
   }, []);
 
-  function handleSelect(e) {
-    const reqId = Number(e.target.value);
-    setSelected(reqId);
-    setAttData(null);
-    setChecked({});
-    setSaveMsg('');
-    if (!reqId) return;
-
-    setAttLoad(true);
-    getAttendance(reqId)
-      .then(data => {
-        setAttData(data);
-        // Pre-populate checked state from existing attendance
-        const init = {};
-        for (const s of data.students) {
-          for (const d of data.dates) {
-            init[`${s.request_student_id}_${d}`] = s.attendance[d] ?? false;
-          }
-        }
-        setChecked(init);
-        setSaveDate(data.dates[0] ?? '');
-      })
-      .catch(() => setError('Failed to load attendance data.'))
-      .finally(() => setAttLoad(false));
-  }
-
-  function toggle(rsId, date) {
-    const key = `${rsId}_${date}`;
-    setChecked(c => ({ ...c, [key]: !c[key] }));
-  }
-
-  async function handleSave(e) {
-    e.preventDefault();
-    setSaveMsg('');
-    if (!saveDate) { setError('Select a date to save.'); return; }
-
-    // Collect present rsIds for the selected date
-    const present = attData.students
-      .filter(s => checked[`${s.request_student_id}_${saveDate}`])
-      .map(s => s.request_student_id);
-
-    setSaving(true);
-    try {
-      const result = await markAttendance({ date: saveDate, present });
-      setSaveMsg(`Saved — ${result.marked} new record(s) marked.`);
-    } catch (err) {
-      setError(err.response?.data?.message ?? 'Failed to save attendance.');
-    } finally {
-      setSaving(false);
-    }
-  }
+  const filtered = data
+    ? data.filter(r =>
+        tab === 'all'      ? true :
+        tab === 'approved' ? r.status === 'approved' :
+        /* pending */        r.status === 'pending_activity' || r.status === 'pending_final'
+      )
+    : [];
 
   return (
     <div className="container">
       <div className="page-header">
-        <h1>Mark Attendance</h1>
+        <h1>My Class — Event Participation</h1>
       </div>
 
-      {error && <div className="alert alert-error">{error}</div>}
+      {error   && <div className="alert alert-error">{error}</div>}
       {loading && <p className="muted">Loading…</p>}
 
-      {!loading && (
-        <div className="form-group" style={{ maxWidth: 400 }}>
-          <label>Select an approved request</label>
-          <select value={selected ?? ''} onChange={handleSelect}>
-            <option value="">— choose —</option>
-            {requests.map(r => (
-              <option key={r.id} value={r.id}>
-                {r.purpose} ({r.start_date?.slice(0, 10)})
-              </option>
-            ))}
-          </select>
-        </div>
-      )}
-
-      {attLoad && <p className="muted">Loading attendance data…</p>}
-
-      {attData && (
-        <form onSubmit={handleSave}>
-          <div className="page-header" style={{ marginTop: '1.5rem' }}>
-            <h2>{attData.purpose}</h2>
+      {!loading && data && (
+        <>
+          {/* Summary counts */}
+          <div style={{ display: 'flex', gap: '1rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+            <div className="card" style={{ flex: '1 1 180px', textAlign: 'center' }}>
+              <div style={{ fontSize: '2rem', fontWeight: 800, color: '#3b5bdb' }}>
+                {data.filter(r => r.status === 'approved').length}
+              </div>
+              <div className="muted">Approved events</div>
+            </div>
+            <div className="card" style={{ flex: '1 1 180px', textAlign: 'center' }}>
+              <div style={{ fontSize: '2rem', fontWeight: 800, color: '#f08c00' }}>
+                {data.filter(r => r.status === 'pending_activity' || r.status === 'pending_final').length}
+              </div>
+              <div className="muted">Pending approval</div>
+            </div>
+            <div className="card" style={{ flex: '1 1 180px', textAlign: 'center' }}>
+              <div style={{ fontSize: '2rem', fontWeight: 800, color: '#c92a2a' }}>
+                {data.filter(r => r.status === 'rejected').length}
+              </div>
+              <div className="muted">Rejected</div>
+            </div>
           </div>
 
-          <div className="form-group" style={{ maxWidth: 200 }}>
-            <label>Date to save</label>
-            <select value={saveDate} onChange={e => setSaveDate(e.target.value)}>
-              {attData.dates.map(d => <option key={d} value={d}>{d}</option>)}
-            </select>
-          </div>
-
-          {attData.students.length === 0 ? (
-            <p className="muted">No students from your class on this request.</p>
-          ) : (
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>Name</th>
-                  <th>Roll No</th>
-                  {attData.dates.map(d => <th key={d}>{d}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {attData.students.map(s => (
-                  <tr key={s.request_student_id}>
-                    <td>{s.name}</td>
-                    <td>{s.roll_no}</td>
-                    {attData.dates.map(d => (
-                      <td key={d} className="text-center">
-                        <input
-                          type="checkbox"
-                          checked={!!checked[`${s.request_student_id}_${d}`]}
-                          onChange={() => toggle(s.request_student_id, d)}
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-
-          {saveMsg && <div className="alert alert-success">{saveMsg}</div>}
-
-          <div className="form-actions" style={{ marginTop: '1rem' }}>
-            <button type="submit" className="btn btn-primary" disabled={saving}>
-              {saving ? 'Saving…' : `Save Attendance for ${saveDate}`}
+          {/* Tabs */}
+          <div className="tabs">
+            <button className={`tab ${tab === 'approved' ? 'tab-active' : ''}`} onClick={() => setTab('approved')}>
+              Approved
+            </button>
+            <button className={`tab ${tab === 'pending'  ? 'tab-active' : ''}`} onClick={() => setTab('pending')}>
+              Pending
+            </button>
+            <button className={`tab ${tab === 'all'      ? 'tab-active' : ''}`} onClick={() => setTab('all')}>
+              All
             </button>
           </div>
-        </form>
+
+          <div style={{ marginTop: '1.5rem' }}>
+            {filtered.length === 0 ? (
+              <p className="muted">No requests in this category.</p>
+            ) : (
+              filtered.map(r => (
+                <div key={r.id} className="card" style={{ marginBottom: '1.25rem' }}>
+                  {/* Event header */}
+                  <div className="card-header">
+                    <div>
+                      <h2 style={{ marginBottom: '0.2rem' }}>{r.purpose}</h2>
+                      <span className="muted" style={{ fontSize: '0.85rem' }}>
+                        {r.start_date} · {r.days} day{r.days > 1 ? 's' : ''} · {r.start_time}–{r.end_time} · {r.department} · {r.activity_incharge}
+                      </span>
+                    </div>
+                    <StatusBadge status={r.status} />
+                  </div>
+
+                  {/* Students table */}
+                  <table className="table">
+                    <thead>
+                      <tr>
+                        <th>Name</th>
+                        <th>Roll No</th>
+                        {r.status === 'approved' && (
+                          <>
+                            <th>Days absent</th>
+                            <th>Compensation</th>
+                            {r.dates?.map(d => <th key={d}>{d}</th>)}
+                          </>
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {r.students.map(s => (
+                        <tr key={s.id}>
+                          <td>{s.name}</td>
+                          <td>{s.roll_no ?? '—'}</td>
+                          {r.status === 'approved' && (
+                            <>
+                              <td>{s.total_days}</td>
+                              <td><CompBadge status={s.compensation_status} /></td>
+                              {s.dates.map(d => (
+                                <td key={d} className="text-center">
+                                  {s.marked_dates.includes(d) ? '✅' : '—'}
+                                </td>
+                              ))}
+                            </>
+                          )}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))
+            )}
+          </div>
+        </>
       )}
     </div>
   );

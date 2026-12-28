@@ -30,6 +30,13 @@ async function login(req, res) {
       classId: user.class_id || null,
     };
 
+    // For class teachers, class_id is on the classes table, not on the user row
+    if (user.role === 'class_teacher' && !payload.classId) {
+      const db  = require('../config/db');
+      const cls = db.prepare('SELECT id FROM classes WHERE class_teacher_id = ? LIMIT 1').get(user.id);
+      if (cls) payload.classId = cls.id;
+    }
+
     const token = jwt.sign(payload, process.env.JWT_SECRET, {
       expiresIn: process.env.JWT_EXPIRES_IN || '7d',
     });

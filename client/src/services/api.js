@@ -49,6 +49,9 @@ export const getAttendance = requestId =>
 export const markAttendance = data =>
   api.post('/attendance', data).then(r => r.data.data);
 
+export const getClassSummary = () =>
+  api.get('/attendance/summary/my-class').then(r => r.data.data);
+
 // ── Admin ─────────────────────────────────────────────────────────────────────
 export const getAdminUsers = (params = {}) =>
   api.get('/admin/users', { params }).then(r => r.data.data);

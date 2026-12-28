@@ -33,6 +33,8 @@ Represents a single section of a year within a department (e.g. CSE Year 2 Secti
 | class_teacher_id  | INT  | FK → users.id      | Assigned class teacher             |
 | year_incharge_id  | INT  | FK → users.id      | Year in-charge for this class      |
 
+Unique constraint on `(department_id, year, section)` — prevents duplicate class entries for the same department, year, and section.
+
 ---
 
 ### `users`
@@ -48,6 +50,7 @@ All system users regardless of role. `roll_no` and `class_id` are only populated
 | role           | ENUM         | NOT NULL                        | `student`, `activity_incharge`, `year_incharge`, `hod`, `class_teacher`, `admin` |
 | roll_no        | VARCHAR(20)  | UNIQUE, NULL                    | Students only                            |
 | class_id       | INT          | FK → classes.id, NULL           | Students only                            |
+| is_active      | BOOLEAN      | NOT NULL, DEFAULT TRUE          | Set to false on account deactivation; deactivated users cannot log in |
 | created_at     | TIMESTAMP    | DEFAULT CURRENT_TIMESTAMP       |                                          |
 
 ---
@@ -74,6 +77,8 @@ One row per compensation request. Each request is submitted by one student on be
 | updated_at           | TIMESTAMP    | ON UPDATE CURRENT_TIMESTAMP |                                                       |
 
 > `department_id` is stored directly on the request so it is queryable without joining through participants.
+
+> `end_date` is not stored as a separate column. It is derived as `start_date + INTERVAL (days - 1) DAY` wherever a date range is needed (e.g. attendance validation). `days` must be ≥ 1, enforced by a CHECK constraint in the schema.
 
 ---
 
@@ -107,6 +112,8 @@ Immutable audit log. One row per approval action. Stage 1 = activity in-charge; 
 
 Records are never updated. A new row is inserted for each resubmission cycle.
 
+Index on `request_id` — approval lookups always filter by request; without this index every query does a full table scan.
+
 ---
 
 ### `attendance`
@@ -117,11 +124,13 @@ One row per student per day for an approved request.
 |--------------------|-----------|------------------------------------|---------------------------------|
 | id                 | INT       | PK, AUTO_INCREMENT                 |                                 |
 | request_student_id | INT       | FK → request_students.id, NOT NULL |                                 |
-| date               | DATE      | NOT NULL                           | Must fall within request's range |
+| date               | DATE      | NOT NULL                           | Must fall within the request's date range (enforced at application layer) |
 | marked_by          | INT       | FK → users.id, NOT NULL            | Class teacher                   |
 | marked_at          | TIMESTAMP | DEFAULT CURRENT_TIMESTAMP          |                                 |
 
 Unique constraint on `(request_student_id, date)` — attendance can only be marked once per student per day.
+
+Index on `request_student_id` — attendance lookups always filter by participant; without this index every query does a full table scan.
 
 ---
 
@@ -161,6 +170,7 @@ CREATE TABLE classes (
   section           CHAR(1) NOT NULL,
   class_teacher_id  INT NULL,
   year_incharge_id  INT NULL,
+  UNIQUE KEY uq_class (department_id, year, section),
   FOREIGN KEY (department_id) REFERENCES departments(id)
 );
 
@@ -172,6 +182,7 @@ CREATE TABLE users (
   role           ENUM('student','activity_incharge','year_incharge','hod','class_teacher','admin') NOT NULL,
   roll_no        VARCHAR(20) UNIQUE NULL,
   class_id       INT NULL,
+  is_active      BOOLEAN NOT NULL DEFAULT TRUE,
   created_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   FOREIGN KEY (class_id) REFERENCES classes(id)
 );
@@ -187,7 +198,7 @@ CREATE TABLE requests (
   activity_incharge_id  INT NOT NULL,
   purpose               VARCHAR(255) NOT NULL,
   start_date            DATE NOT NULL,
-  days                  INT NOT NULL DEFAULT 1,
+  days                  INT NOT NULL DEFAULT 1 CHECK (days >= 1),
   start_time            TIME NOT NULL,
   end_time              TIME NOT NULL,
   status                ENUM('pending_activity','pending_final','approved','rejected') NOT NULL DEFAULT 'pending_activity',
@@ -213,10 +224,11 @@ CREATE TABLE approvals (
   id           INT AUTO_INCREMENT PRIMARY KEY,
   request_id   INT NOT NULL,
   approver_id  INT NOT NULL,
-  stage        INT NOT NULL,
+  stage        INT NOT NULL CHECK (stage IN (1, 2)),
   decision     ENUM('approved','rejected') NOT NULL,
   reason       TEXT NULL,
   decided_at   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_approvals_request_id (request_id),
   FOREIGN KEY (request_id) REFERENCES requests(id),
   FOREIGN KEY (approver_id) REFERENCES users(id)
 );
@@ -228,6 +240,7 @@ CREATE TABLE attendance (
   marked_by           INT NOT NULL,
   marked_at           TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_attendance (request_student_id, date),
+  INDEX idx_attendance_request_student_id (request_student_id),
   FOREIGN KEY (request_student_id) REFERENCES request_students(id),
   FOREIGN KEY (marked_by) REFERENCES users(id)
 );

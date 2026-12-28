@@ -6,6 +6,8 @@
 http://localhost:5000/api
 ```
 
+All endpoints are prefixed with `/api`. The auth endpoint is at `/api/auth/login`; all other route groups follow the same prefix (`/api/requests`, `/api/attendance`, `/api/admin`).
+
 ## Authentication
 
 All endpoints except `POST /auth/login` require a valid JWT in the `Authorization` header:
@@ -152,11 +154,11 @@ List requests visible to the authenticated user.
 | limit       | int    | Results per page (default: 20, max: 100) |
 
 **Visibility rules:**
-- `student` — sees only their own requests (created by them).
+- `student` — sees requests where they are listed as a participant (including requests submitted by a teammate on their behalf).
 - `activity_incharge` — sees requests assigned to them at stage 1.
 - `year_incharge` / `hod` — sees requests at `pending_final` for their department.
 - `class_teacher` — sees approved requests containing students from their class.
-- `admin` — sees all requests.
+- `admin` — sees all requests across all departments and statuses, including attendance records.
 
 **Response `200`:**
 ```json
@@ -373,13 +375,12 @@ Mark attendance for one or more students on a specific date.
 
 **Rules:**
 - Each `request_student_id` must belong to a student in the teacher's class.
-- `date` must fall within the request's date range.
+- `date` must fall within the request's date range (the request is inferred from the `request_student_id` values).
 - Duplicate attendance for the same `(request_student_id, date)` pair is ignored (idempotent).
 
 **Request body:**
 ```json
 {
-  "request_id": 42,
   "date": "2026-12-30",
   "present": [10, 11]
 }
@@ -445,13 +446,33 @@ Update a user's details or role.
 
 **Auth required:** `admin`
 
+**Request body** (all fields optional):
+```json
+{
+  "name": "Dr. Sharma",
+  "email": "sharma@college.edu",
+  "role": "year_incharge",
+  "class_id": 3
+}
+```
+
+**Response `200`:** Updated user object (excluding `password_hash`).
+
 ---
 
 #### `DELETE /admin/users/:id`
 
-Deactivate a user account.
+Deactivate a user account (soft delete). Sets `is_active = false` on the user row; the record is retained for audit purposes. The user can no longer log in.
 
 **Auth required:** `admin`
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": { "id": 3, "is_active": false }
+}
+```
 
 ---
 
@@ -460,6 +481,23 @@ Deactivate a user account.
 List all classes with their assigned teachers.
 
 **Auth required:** `admin`
+
+**Response `200`:**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": 1,
+      "department": { "id": 1, "name": "Computer Science" },
+      "year": 2,
+      "section": "A",
+      "class_teacher": { "id": 9, "name": "Prof. Reddy" },
+      "year_incharge": { "id": 7, "name": "Dr. Rao" }
+    }
+  ]
+}
+```
 
 ---
 

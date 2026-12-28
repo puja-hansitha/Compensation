@@ -34,7 +34,7 @@ The Digital Compensation Form follows a three-tier architecture: a React single-
 - Stateless REST API. Every request is authenticated via a JWT sent in the `Authorization` header.
 - Middleware stack handles authentication, role verification, and request validation before any controller runs.
 - Workflow state machine is enforced server-side: each action checks the request's current status and the caller's role before proceeding.
-- Concurrency on approval decisions is handled with database-level transactions and a conditional update (`UPDATE ... WHERE status = 'pending_final'`) so only one approver can commit a stage-2 decision.
+- Concurrency on approval decisions is handled with database-level transactions and a conditional update (`UPDATE requests SET status = ? WHERE id = ? AND status = <expected_status>`) so only one approver can commit a decision at any stage. This applies to both stage 1 (activity in-charge double-submit) and stage 2 (simultaneous year in-charge and HOD actions).
 
 **Directory layout:**
 
@@ -118,8 +118,8 @@ Browser (Approver)
 
 ## Authentication
 
-- Users log in with college email and password (`POST /api/login`).
-- The server returns a signed JWT containing `userId`, `role`, and `classId`.
+- Users log in with college email and password (`POST /api/auth/login`).
+- The server returns a signed JWT containing `userId`, `role`, and (for `student` and `class_teacher` roles) `classId`.
 - Every subsequent request must include `Authorization: Bearer <token>`.
 - The `authenticate` middleware verifies the token signature and expiry. The `authorize` middleware checks the role claim against the allowed roles for each route.
 - Passwords are stored as bcrypt hashes. The plaintext password never leaves the client unencrypted.

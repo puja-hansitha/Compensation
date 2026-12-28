@@ -189,6 +189,15 @@ cd ../server && npm start
 
 ---
 
+## Contributing
+
+1. Fork the repository and create a feature branch (`git checkout -b feature/your-feature`).
+2. Follow the existing code style and folder structure.
+3. Write or update documentation in `docs/` if your change affects the API, schema, or workflow.
+4. Open a pull request with a clear description of what changed and why.
+
+---
+
 ## Future Enhancements
 
 - Email notifications at each stage

@@ -43,7 +43,7 @@ The staff member responsible for the event (e.g. a club coordinator or faculty m
 
 ### Year In-charge
 
-The faculty in-charge for a specific year (e.g. Year 2 in-charge). Acts as the second approver for teams within their year.
+The faculty in-charge assigned to one or more classes (stored as `year_incharge_id` on the `classes` table). Acts as the second approver when all participants share the same year in-charge.
 
 **Can:**
 - See all requests at `pending_final` stage within their department/year
@@ -141,12 +141,15 @@ resubmits       │
 
 ### Stage 2 Routing Rules
 
-| Participant profile                        | Stage 2 approver |
-|--------------------------------------------|------------------|
-| All participants from the same year        | Year in-charge of that year |
-| Participants spanning more than one year   | HOD of the department |
+The year in-charge is stored per class (`year_incharge_id` on the `classes` table), not per year. Routing is determined by looking at the classes of all participants in the request.
 
-Both the year in-charge and HOD are notified at stage 2. The first one to act closes the decision for the other. If one has already decided, the second approver sees the request as already decided and cannot act.
+| Participant profile                                          | Stage 2 approver |
+|--------------------------------------------------------------|------------------|
+| All participants from the same class                         | Year in-charge of that class |
+| Participants from different classes that share a year_incharge | Year in-charge shared by those classes |
+| Participants whose classes have different year_incharges, or who span multiple years | HOD of the department |
+
+Both the year in-charge (where applicable) and HOD are notified at stage 2. The first one to act closes the decision for the other. If one has already decided, the second approver sees the request as already decided and cannot act.
 
 ---
 
@@ -174,19 +177,17 @@ A student may edit and resubmit a rejected request. When they do:
               │     │    pending_final      │
               │     └──────┬───────┬───────┘
               │            │       │
-              │  year_incharge     hod
-              │  or hod: approve   or year_incharge: approve
+              │          approve  reject
+              │  (year_incharge   (year_incharge
+              │    or hod)          or hod)
               │            │       │
-              │            └───┬───┘
-              │                ▼
-              │     ┌──────────────────────┐
-              │     │       approved       │
-              │     └──────────────────────┘
-              │
-              │  Any stage: reject
-              │     ┌──────────────────────┐
-              └─────│       rejected       │
-                    └──────────────────────┘
+              │            ▼       ▼
+              │     ┌──────────┐  ┌──────────────────────┐
+              │     │ approved │  │       rejected        │
+              │     └──────────┘  └──────────────────────┘
+              │                            │
+              │     activity_incharge:     │
+              └────────────────── resubmit ┘
 ```
 
 **Transitions:**

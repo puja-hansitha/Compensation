@@ -16,6 +16,11 @@ const ROLE_LABELS = {
   admin:             'Admin',
 };
 
+function classLabel(u) {
+  if (!u.class_year) return '—';
+  return `${u.dept_name ?? ''} Y${u.class_year}${u.class_section}`.trim();
+}
+
 function UserTab() {
   const [data,       setData]       = useState(null);
   const [loading,    setLoading]    = useState(true);
@@ -24,7 +29,7 @@ function UserTab() {
   const [page,       setPage]       = useState(1);
 
   const [showForm, setShowForm] = useState(false);
-  const [form,     setForm]     = useState({ name: '', email: '', password: '', role: 'student' });
+  const [form,     setForm]     = useState({ name: '', email: '', password: '', role: 'student', roll_no: '', class_id: '' });
   const [saving,   setSaving]   = useState(false);
   const [formErr,  setFormErr]  = useState('');
 
@@ -33,6 +38,12 @@ function UserTab() {
   const [editForm,   setEditForm]   = useState({});
   const [editSaving, setEditSaving] = useState(false);
   const [editErr,    setEditErr]    = useState('');
+
+  // Classes for dropdowns
+  const [classes, setClasses] = useState([]);
+  useEffect(() => {
+    getAdminClasses().then(setClasses).catch(() => {});
+  }, []);
 
   function load() {
     setLoading(true);
@@ -55,8 +66,15 @@ function UserTab() {
     setFormErr('');
     setSaving(true);
     try {
-      await createAdminUser(form);
-      setForm({ name: '', email: '', password: '', role: 'student' });
+      await createAdminUser({
+        name:     form.name,
+        email:    form.email,
+        password: form.password,
+        role:     form.role,
+        roll_no:  form.roll_no  || null,
+        class_id: form.class_id ? Number(form.class_id) : null,
+      });
+      setForm({ name: '', email: '', password: '', role: 'student', roll_no: '', class_id: '' });
       setShowForm(false);
       load();
     } catch (err) {
@@ -68,7 +86,7 @@ function UserTab() {
 
   function startEdit(u) {
     setEditingId(u.id);
-    setEditForm({ name: u.name, email: u.email, role: u.role });
+    setEditForm({ name: u.name, email: u.email, role: u.role, roll_no: u.roll_no ?? '', class_id: u.class_id ?? '' });
     setEditErr('');
   }
 
@@ -81,7 +99,13 @@ function UserTab() {
     setEditErr('');
     setEditSaving(true);
     try {
-      await updateAdminUser(id, editForm);
+      await updateAdminUser(id, {
+        name:     editForm.name,
+        email:    editForm.email,
+        role:     editForm.role,
+        roll_no:  editForm.roll_no  || null,
+        class_id: editForm.class_id ? Number(editForm.class_id) : null,
+      });
       setEditingId(null);
       load();
     } catch (err) {
@@ -142,6 +166,25 @@ function UserTab() {
                 </select>
               </div>
             </div>
+            {form.role === 'student' && (
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Roll Number</label>
+                  <input type="text" value={form.roll_no} onChange={set('roll_no')} placeholder="e.g. 22CS001" />
+                </div>
+                <div className="form-group">
+                  <label>Class</label>
+                  <select value={form.class_id} onChange={set('class_id')}>
+                    <option value="">Select class</option>
+                    {classes.map(c => (
+                      <option key={c.id} value={c.id}>
+                        {c.department.name} — Year {c.year}{c.section}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            )}
             <div className="form-actions">
               <button type="submit" className="btn btn-primary" disabled={saving}>
                 {saving ? 'Creating…' : 'Create User'}
@@ -159,7 +202,7 @@ function UserTab() {
         <>
           <table className="table">
             <thead>
-              <tr><th>Name</th><th>Email</th><th>Role</th><th>Roll No</th><th>Active</th><th></th></tr>
+              <tr><th>Name</th><th>Email</th><th>Role</th><th>Roll No</th><th>Class</th><th>Active</th><th></th></tr>
             </thead>
             <tbody>
               {data.results.map(u => (
@@ -189,7 +232,30 @@ function UserTab() {
                         {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                       </select>
                     </td>
-                    <td>{u.roll_no ?? '—'}</td>
+                    <td>
+                      <input
+                        type="text"
+                        value={editForm.roll_no}
+                        onChange={e => setEditForm(f => ({ ...f, roll_no: e.target.value }))}
+                        style={{ width: '100%' }}
+                        placeholder="Roll No"
+                      />
+                    </td>
+                    <td>
+                      {editForm.role === 'student' ? (
+                        <select
+                          value={editForm.class_id}
+                          onChange={e => setEditForm(f => ({ ...f, class_id: e.target.value }))}
+                        >
+                          <option value="">None</option>
+                          {classes.map(c => (
+                            <option key={c.id} value={c.id}>
+                              {c.department.name} Y{c.year}{c.section}
+                            </option>
+                          ))}
+                        </select>
+                      ) : '—'}
+                    </td>
                     <td>{u.is_active ? '✓' : '✗'}</td>
                     <td style={{ display: 'flex', gap: '0.4rem' }}>
                       <button className="btn btn-sm btn-primary" disabled={editSaving} onClick={() => handleUpdate(u.id)}>
@@ -204,6 +270,7 @@ function UserTab() {
                     <td>{u.email}</td>
                     <td>{ROLE_LABELS[u.role] ?? u.role}</td>
                     <td>{u.roll_no ?? '—'}</td>
+                    <td>{classLabel(u)}</td>
                     <td>{u.is_active ? '✓' : '✗'}</td>
                     <td style={{ display: 'flex', gap: '0.4rem' }}>
                       {u.is_active && (

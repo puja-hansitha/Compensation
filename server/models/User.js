@@ -30,15 +30,36 @@ function list({ role, department_id, page = 1, limit = 20 } = {}) {
   const offset = (Number(page) - 1) * Number(limit);
 
   const rows  = db.prepare(
-    `SELECT u.id, u.name, u.email, u.role, u.roll_no, u.class_id, u.is_active, u.created_at
-     FROM users u ${where} ORDER BY u.id LIMIT ? OFFSET ?`
+    `SELECT u.id, u.name, u.email, u.role, u.roll_no, u.class_id, u.is_active, u.created_at,
+            c.year AS class_year, c.section AS class_section,
+            d.name AS dept_name
+     FROM users u
+     LEFT JOIN classes     c ON u.class_id      = c.id
+     LEFT JOIN departments d ON c.department_id = d.id
+     ${where} ORDER BY u.id LIMIT ? OFFSET ?`
   ).all(...params, Number(limit), offset);
 
   const total = db.prepare(
     `SELECT COUNT(*) AS total FROM users u ${where}`
   ).get(...params).total;
 
-  return { total, page: Number(page), results: rows };
+  return {
+    total,
+    page: Number(page),
+    results: rows.map(u => ({
+      id:         u.id,
+      name:       u.name,
+      email:      u.email,
+      role:       u.role,
+      roll_no:    u.roll_no,
+      class_id:   u.class_id,
+      class_year: u.class_year,
+      class_section: u.class_section,
+      dept_name:  u.dept_name,
+      is_active:  u.is_active,
+      created_at: u.created_at,
+    })),
+  };
 }
 
 function create({ name, email, password_hash, role, roll_no = null, class_id = null }) {

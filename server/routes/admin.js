@@ -16,6 +16,9 @@ router.post(   '/classes',     authenticate, authorize('admin'), ctrl.createClas
 router.get(    '/departments', authenticate, ctrl.listDepartments);
 
 // All authenticated users can fetch activity in-charges (needed by the new-request form)
-router.get(    '/activity-incharges', authenticate, ctrl.listActivityIncharges);
+router.get(    '/activity-incharges',  authenticate, ctrl.listActivityIncharges);
+
+// All authenticated users can fetch event coordinators (needed by the new-request form)
+router.get(    '/event-coordinators',  authenticate, ctrl.listEventCoordinators);
 
 module.exports = router;

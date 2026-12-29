@@ -31,8 +31,8 @@ function initDb() {
     return;
   }
 
-  // All seed users share this password: "password"
-  const hash = bcrypt.hashSync('password', 10);
+  // All seed users share this password: "1234"
+  const hash = bcrypt.hashSync('1234', 10);
 
   const seedTransaction = db.transaction(() => {
     // Departments (no hod yet)
@@ -53,17 +53,18 @@ function initDb() {
     `);
 
     // Staff
-    insUser.run({ id:1,  name:'Admin User',         email:'admin@college.edu',     hash, role:'admin',             roll_no:null, class_id:null });
-    insUser.run({ id:2,  name:'Dr. Ramesh Kumar',   email:'hod.cse@college.edu',   hash, role:'hod',               roll_no:null, class_id:null });
-    insUser.run({ id:3,  name:'Dr. Priya Nair',     email:'hod.ece@college.edu',   hash, role:'hod',               roll_no:null, class_id:null });
-    insUser.run({ id:4,  name:'Dr. Suresh Babu',    email:'hod.mech@college.edu',  hash, role:'hod',               roll_no:null, class_id:null });
-    insUser.run({ id:5,  name:'Prof. Arun Sharma',  email:'activity1@college.edu', hash, role:'activity_incharge', roll_no:null, class_id:null });
-    insUser.run({ id:6,  name:'Prof. Meena Reddy',  email:'activity2@college.edu', hash, role:'activity_incharge', roll_no:null, class_id:null });
-    insUser.run({ id:7,  name:'Dr. Kavitha Rao',    email:'yi.cse2@college.edu',   hash, role:'year_incharge',     roll_no:null, class_id:null });
-    insUser.run({ id:8,  name:'Dr. Venkat Prasad',  email:'yi.cse3@college.edu',   hash, role:'year_incharge',     roll_no:null, class_id:null });
-    insUser.run({ id:9,  name:'Prof. Deepa Menon',  email:'ct.cse2a@college.edu',  hash, role:'class_teacher',     roll_no:null, class_id:null });
-    insUser.run({ id:10, name:'Prof. Rajan Pillai', email:'ct.cse2b@college.edu',  hash, role:'class_teacher',     roll_no:null, class_id:null });
-    insUser.run({ id:11, name:'Prof. Latha Iyer',   email:'ct.cse3a@college.edu',  hash, role:'class_teacher',     roll_no:null, class_id:null });
+    insUser.run({ id:1,  name:'Admin User',         email:'admin@test.com',       hash, role:'admin',             roll_no:null, class_id:null });
+    insUser.run({ id:2,  name:'Dr. Ramesh Kumar',   email:'hod@test.com',         hash, role:'hod',               roll_no:null, class_id:null });
+    insUser.run({ id:3,  name:'Dr. Priya Nair',     email:'hod2@test.com',        hash, role:'hod',               roll_no:null, class_id:null });
+    insUser.run({ id:4,  name:'Dr. Suresh Babu',    email:'hod3@test.com',        hash, role:'hod',               roll_no:null, class_id:null });
+    insUser.run({ id:5,  name:'Prof. Arun Sharma',  email:'activity@test.com',    hash, role:'activity_incharge', roll_no:null, class_id:null });
+    insUser.run({ id:6,  name:'Prof. Meena Reddy',  email:'activity2@test.com',   hash, role:'activity_incharge', roll_no:null, class_id:null });
+    insUser.run({ id:7,  name:'Dr. Kavitha Rao',    email:'yearic@test.com',      hash, role:'year_incharge',     roll_no:null, class_id:null });
+    insUser.run({ id:8,  name:'Dr. Venkat Prasad',  email:'yearic2@test.com',     hash, role:'year_incharge',     roll_no:null, class_id:null });
+    insUser.run({ id:9,  name:'Prof. Deepa Menon',  email:'teacher@test.com',     hash, role:'class_teacher',     roll_no:null, class_id:null });
+    insUser.run({ id:10, name:'Prof. Rajan Pillai', email:'teacher2@test.com',    hash, role:'class_teacher',     roll_no:null, class_id:null });
+    insUser.run({ id:11, name:'Prof. Latha Iyer',   email:'teacher3@test.com',    hash, role:'class_teacher',     roll_no:null, class_id:null });
+    insUser.run({ id:22, name:'Dr. Sunil George',   email:'coordinator@test.com', hash, role:'event_coordinator', roll_no:null, class_id:null });
 
     // Wire up departments
     db.prepare('UPDATE departments SET hod_id = 2 WHERE id = 1').run();
@@ -76,16 +77,16 @@ function initDb() {
     db.prepare('UPDATE classes SET class_teacher_id = 11, year_incharge_id = 8 WHERE id = 3').run();
 
     // Students
-    insUser.run({ id:12, name:'Arjun Krishnan',    email:'s.arjun@college.edu',  hash, role:'student', roll_no:'22CS001', class_id:1 });
-    insUser.run({ id:13, name:'Divya Subramaniam', email:'s.divya@college.edu',  hash, role:'student', roll_no:'22CS002', class_id:1 });
-    insUser.run({ id:14, name:'Kiran Babu',        email:'s.kiran@college.edu',  hash, role:'student', roll_no:'22CS003', class_id:1 });
-    insUser.run({ id:15, name:'Nithya Devi',       email:'s.nithya@college.edu', hash, role:'student', roll_no:'22CS004', class_id:1 });
-    insUser.run({ id:16, name:'Rahul Verma',       email:'s.rahul@college.edu',  hash, role:'student', roll_no:'22CS005', class_id:2 });
-    insUser.run({ id:17, name:'Sneha Pillai',      email:'s.sneha@college.edu',  hash, role:'student', roll_no:'22CS006', class_id:2 });
-    insUser.run({ id:18, name:'Ajay Nambiar',      email:'s.ajay@college.edu',   hash, role:'student', roll_no:'22CS007', class_id:2 });
-    insUser.run({ id:19, name:'Pooja Rajan',       email:'s.pooja@college.edu',  hash, role:'student', roll_no:'21CS001', class_id:3 });
-    insUser.run({ id:20, name:'Vishnu Mohan',      email:'s.vishnu@college.edu', hash, role:'student', roll_no:'21CS002', class_id:3 });
-    insUser.run({ id:21, name:'Anjali Menon',      email:'s.anjali@college.edu', hash, role:'student', roll_no:'21CS003', class_id:3 });
+    insUser.run({ id:12, name:'Arjun Krishnan',    email:'student1@test.com', hash, role:'student', roll_no:'22CS001', class_id:1 });
+    insUser.run({ id:13, name:'Divya Subramaniam', email:'student2@test.com', hash, role:'student', roll_no:'22CS002', class_id:1 });
+    insUser.run({ id:14, name:'Kiran Babu',        email:'student3@test.com', hash, role:'student', roll_no:'22CS003', class_id:1 });
+    insUser.run({ id:15, name:'Nithya Devi',       email:'student4@test.com', hash, role:'student', roll_no:'22CS004', class_id:1 });
+    insUser.run({ id:16, name:'Rahul Verma',       email:'student5@test.com', hash, role:'student', roll_no:'22CS005', class_id:2 });
+    insUser.run({ id:17, name:'Sneha Pillai',      email:'student6@test.com', hash, role:'student', roll_no:'22CS006', class_id:2 });
+    insUser.run({ id:18, name:'Ajay Nambiar',      email:'student7@test.com', hash, role:'student', roll_no:'22CS007', class_id:2 });
+    insUser.run({ id:19, name:'Pooja Rajan',       email:'student8@test.com', hash, role:'student', roll_no:'21CS001', class_id:3 });
+    insUser.run({ id:20, name:'Vishnu Mohan',      email:'student9@test.com', hash, role:'student', roll_no:'21CS002', class_id:3 });
+    insUser.run({ id:21, name:'Anjali Menon',      email:'student10@test.com',hash, role:'student', roll_no:'21CS003', class_id:3 });
 
     const now = new Date().toISOString();
 
@@ -103,16 +104,13 @@ function initDb() {
     db.prepare("INSERT OR IGNORE INTO request_students (request_id,student_id) VALUES (2,15)").run();
     db.prepare("INSERT OR IGNORE INTO approvals (request_id,approver_id,stage,decision,reason,decided_at) VALUES (2,5,1,'approved',NULL,?)").run(now);
 
-    // Request 3: approved, attendance partially marked
-    db.prepare(`INSERT OR IGNORE INTO requests (id,created_by,department_id,activity_incharge_id,purpose,start_date,days,start_time,end_time,status,undertaking_accepted,undertaking_at)
-      VALUES (3,16,1,6,'Smart India Hackathon 2026','2026-12-10',2,'09:00','20:00','approved',1,'2026-12-05T10:00:00.000Z')`).run();
+    // Request 3: pending_coordinator (stages 1 & 2 approved, awaiting event coordinator confirmation)
+    db.prepare(`INSERT OR IGNORE INTO requests (id,created_by,department_id,activity_incharge_id,event_coordinator_id,purpose,start_date,days,start_time,end_time,status,undertaking_accepted,undertaking_at)
+      VALUES (3,16,1,6,22,'Smart India Hackathon 2026','2026-12-10',2,'09:00','20:00','pending_coordinator',1,'2026-12-05T10:00:00.000Z')`).run();
     db.prepare("INSERT OR IGNORE INTO request_students (id,request_id,student_id) VALUES (10,3,16)").run();
     db.prepare("INSERT OR IGNORE INTO request_students (id,request_id,student_id) VALUES (11,3,17)").run();
     db.prepare("INSERT OR IGNORE INTO approvals (request_id,approver_id,stage,decision,reason,decided_at) VALUES (3,6,1,'approved',NULL,'2026-12-06T09:30:00.000Z')").run();
     db.prepare("INSERT OR IGNORE INTO approvals (request_id,approver_id,stage,decision,reason,decided_at) VALUES (3,7,2,'approved',NULL,'2026-12-07T11:00:00.000Z')").run();
-    db.prepare("INSERT OR IGNORE INTO attendance (request_student_id,date,marked_by) VALUES (10,'2026-12-10',10)").run();
-    db.prepare("INSERT OR IGNORE INTO attendance (request_student_id,date,marked_by) VALUES (11,'2026-12-10',10)").run();
-    db.prepare("INSERT OR IGNORE INTO attendance (request_student_id,date,marked_by) VALUES (10,'2026-12-11',10)").run();
 
     // Request 4: rejected
     db.prepare(`INSERT OR IGNORE INTO requests (id,created_by,department_id,activity_incharge_id,purpose,start_date,days,start_time,end_time,status,undertaking_accepted,undertaking_at)

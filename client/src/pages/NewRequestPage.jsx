@@ -1,20 +1,22 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { createRequest, getDepartments, getActivityIncharges } from '../services/api.js';
+import { createRequest, getDepartments, getActivityIncharges, getEventCoordinators } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function NewRequestPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const [departments,       setDepartments]       = useState([]);
-  const [activityIncharges, setActivityIncharges] = useState([]);
-  const [error,             setError]             = useState('');
-  const [loading,           setLoading]           = useState(false);
+  const [departments,         setDepartments]         = useState([]);
+  const [activityIncharges,   setActivityIncharges]   = useState([]);
+  const [eventCoordinators,   setEventCoordinators]   = useState([]);
+  const [error,               setError]               = useState('');
+  const [loading,             setLoading]             = useState(false);
 
   const [form, setForm] = useState({
     department_id:        '',
     activity_incharge_id: '',
+    event_coordinator_id: '',
     purpose:              '',
     start_date:           '',
     days:                 1,
@@ -27,6 +29,7 @@ export default function NewRequestPage() {
   useEffect(() => {
     getDepartments().then(setDepartments).catch(() => {});
     getActivityIncharges().then(setActivityIncharges).catch(() => {});
+    getEventCoordinators().then(setEventCoordinators).catch(() => {});
   }, []);
 
   function set(field) {
@@ -57,6 +60,7 @@ export default function NewRequestPage() {
       await createRequest({
         department_id:        Number(form.department_id),
         activity_incharge_id: Number(form.activity_incharge_id),
+        event_coordinator_id: form.event_coordinator_id ? Number(form.event_coordinator_id) : null,
         purpose:              form.purpose,
         start_date:           form.start_date,
         days:                 Number(form.days),
@@ -113,6 +117,19 @@ export default function NewRequestPage() {
               ))}
             </select>
           </div>
+        </div>
+
+        <div className="form-group">
+          <label>Event Coordinator <span className="muted">(optional — required for attendance approval)</span></label>
+          <select value={form.event_coordinator_id} onChange={set('event_coordinator_id')}>
+            <option value="">Select event coordinator</option>
+            {eventCoordinators.map(u => (
+              <option key={u.id} value={u.id}>{u.name}</option>
+            ))}
+          </select>
+          <small className="hint">
+            If selected, the coordinator must confirm attendance after the event before the class teacher can mark it.
+          </small>
         </div>
 
         <div className="form-row">

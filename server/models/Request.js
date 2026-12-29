@@ -19,6 +19,10 @@ function buildVisibilityCondition(user, filters) {
     conditions.push("r.status = 'pending_final'");
     conditions.push('r.department_id IN (SELECT d.id FROM departments d WHERE d.hod_id = ?)');
     params.push(userId);
+  } else if (role === 'event_coordinator') {
+    // See requests assigned to them that need coordinator confirmation
+    conditions.push("(r.event_coordinator_id = ? AND r.status = 'pending_coordinator')");
+    params.push(userId);
   } else if (role === 'class_teacher') {
     conditions.push("r.status = 'approved'");
     conditions.push(`EXISTS (
@@ -97,11 +101,13 @@ function list(filters, user) {
 function findById(id) {
   const req = db.prepare(
     `SELECT r.*,
-            d.name AS dept_name,
-            ai.id AS ai_id, ai.name AS ai_name
+            d.name  AS dept_name,
+            ai.id   AS ai_id,  ai.name  AS ai_name,
+            ec.id   AS ec_id,  ec.name  AS ec_name
      FROM requests r
      JOIN departments d  ON r.department_id        = d.id
      JOIN users       ai ON r.activity_incharge_id = ai.id
+     LEFT JOIN users  ec ON r.event_coordinator_id = ec.id
      WHERE r.id = ?`
   ).get(id);
   if (!req) return null;
@@ -139,6 +145,7 @@ function findById(id) {
     created_by:           req.created_by,
     department:           { id: req.department_id, name: req.dept_name },
     activity_incharge:    { id: req.ai_id, name: req.ai_name },
+    event_coordinator:    req.ec_id ? { id: req.ec_id, name: req.ec_name } : null,
     participants: participants.map(p => ({
       id:                 p.id,
       name:               p.name,
@@ -158,16 +165,19 @@ function findById(id) {
   };
 }
 
-function create({ created_by, department_id, activity_incharge_id, purpose, start_date,
-                  days, start_time, end_time, undertaking_accepted }, participantIds) {
+function create({ created_by, department_id, activity_incharge_id, event_coordinator_id,
+                  purpose, start_date, days, start_time, end_time, undertaking_accepted }, participantIds) {
   const doCreate = db.transaction(() => {
     const result = db.prepare(
       `INSERT INTO requests
-         (created_by, department_id, activity_incharge_id, purpose, start_date, days,
-          start_time, end_time, status, undertaking_accepted, undertaking_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending_activity', ?, ?)`
-    ).run(created_by, department_id, activity_incharge_id, purpose, start_date, days,
-          start_time, end_time, undertaking_accepted ? 1 : 0, new Date().toISOString());
+         (created_by, department_id, activity_incharge_id, event_coordinator_id,
+          purpose, start_date, days, start_time, end_time,
+          status, undertaking_accepted, undertaking_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_activity', ?, ?)`
+    ).run(created_by, department_id, activity_incharge_id,
+          event_coordinator_id || null,
+          purpose, start_date, days, start_time, end_time,
+          undertaking_accepted ? 1 : 0, new Date().toISOString());
 
     const requestId = result.lastInsertRowid;
     const ids = [...new Set([created_by, ...participantIds])];
@@ -180,7 +190,8 @@ function create({ created_by, department_id, activity_incharge_id, purpose, star
   return doCreate();
 }
 
-function update(id, { purpose, start_date, days, start_time, end_time, activity_incharge_id }, participantIds) {
+function update(id, { purpose, start_date, days, start_time, end_time,
+                      activity_incharge_id, event_coordinator_id }, participantIds) {
   const doUpdate = db.transaction(() => {
     const fields = ["status = 'pending_activity'", "updated_at = ?"];
     const params = [new Date().toISOString()];
@@ -191,6 +202,7 @@ function update(id, { purpose, start_date, days, start_time, end_time, activity_
     if (start_time           !== undefined) { fields.push('start_time = ?');           params.push(start_time); }
     if (end_time             !== undefined) { fields.push('end_time = ?');             params.push(end_time); }
     if (activity_incharge_id !== undefined) { fields.push('activity_incharge_id = ?'); params.push(activity_incharge_id); }
+    if (event_coordinator_id !== undefined) { fields.push('event_coordinator_id = ?'); params.push(event_coordinator_id || null); }
 
     params.push(id);
     db.prepare(`UPDATE requests SET ${fields.join(', ')} WHERE id = ?`).run(...params);

@@ -1,5 +1,6 @@
-const Attendance = require('../models/Attendance');
-const db         = require('../config/db');
+const Attendance      = require('../models/Attendance');
+const Acknowledgement = require('../models/Acknowledgement');
+const db              = require('../config/db');
 
 async function getForRequest(req, res) {
   try {
@@ -79,13 +80,50 @@ async function markAttendance(req, res) {
 }
 
 /**
+ * POST /api/attendance/acknowledge/:request_id
+ * Class teacher marks a request as "noted" — they have updated the external
+ * attendance portal and no longer need to see this in their active list.
+ */
+async function acknowledgeRequest(req, res) {
+  try {
+    const requestId = parseInt(req.params.request_id);
+    const { userId, classId } = req.user;
+
+    if (!classId) {
+      return res.status(400).json({ success: false, message: 'No class associated with your account.' });
+    }
+
+    // Verify the request is approved and has students in this class
+    const row = db.prepare(`
+      SELECT r.id FROM requests r
+      WHERE r.id = ? AND r.status = 'approved'
+      AND EXISTS (
+        SELECT 1 FROM request_students rs
+        JOIN users u ON rs.student_id = u.id
+        WHERE rs.request_id = r.id AND u.class_id = ?
+      )
+    `).get(requestId, classId);
+
+    if (!row) {
+      return res.status(404).json({ success: false, message: 'Request not found, not approved, or no students in your class.' });
+    }
+
+    const ack = Acknowledgement.acknowledge(requestId, userId);
+    return res.json({ success: true, data: { request_id: requestId, noted_at: ack.noted_at } });
+  } catch (err) {
+    console.error('acknowledgeRequest error:', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+}
+
+/**
  * GET /api/attendance/summary/my-class
- * Returns all requests that include at least one student from the class teacher's class,
- * grouped by status, with per-student attendance info for approved requests.
+ * Returns all requests involving at least one student from the class teacher's
+ * class, enriched with acknowledged status and grouped by status.
  */
 async function getClassSummary(req, res) {
   try {
-    const { classId } = req.user;
+    const { userId, classId } = req.user;
     if (!classId) {
       return res.status(400).json({ success: false, message: 'No class associated with your account.' });
     }
@@ -95,10 +133,12 @@ async function getClassSummary(req, res) {
       SELECT DISTINCT
         r.id, r.purpose, r.start_date, r.days, r.start_time, r.end_time, r.status,
         d.name  AS dept_name,
-        ai.name AS ai_name
+        ai.name AS ai_name,
+        ec.name AS ec_name
       FROM requests r
-      JOIN departments d ON r.department_id        = d.id
-      JOIN users      ai ON r.activity_incharge_id = ai.id
+      JOIN departments d  ON r.department_id        = d.id
+      JOIN users      ai ON r.activity_incharge_id  = ai.id
+      LEFT JOIN users ec ON r.event_coordinator_id  = ec.id
       WHERE EXISTS (
         SELECT 1 FROM request_students rs
         JOIN users u ON rs.student_id = u.id
@@ -107,7 +147,12 @@ async function getClassSummary(req, res) {
       ORDER BY r.start_date DESC
     `).all(classId);
 
-    // For each request, fetch the students from this class
+    // Bulk-fetch acknowledgements for this teacher across all requests
+    const requestIds = requests.map(r => r.id);
+    const ackedSet   = Acknowledgement.getAckedSet(requestIds, userId);
+
+    const today = new Date().toISOString().slice(0, 10);
+
     const result = requests.map(r => {
       const students = db.prepare(`
         SELECT u.id, u.name, u.roll_no, rs.id AS request_student_id
@@ -125,56 +170,37 @@ async function getClassSummary(req, res) {
         dates.push(d.toISOString().slice(0, 10));
       }
 
-      // Fetch attendance records for these students (only matters for approved)
-      let attendanceMap = {};
-      if (r.status === 'approved' && students.length) {
-        const rsIds = students.map(s => s.request_student_id);
-        const ph    = rsIds.map(() => '?').join(',');
-        const dph   = dates.map(() => '?').join(',');
-        const rows  = db.prepare(
-          `SELECT request_student_id, date FROM attendance
-           WHERE request_student_id IN (${ph}) AND date IN (${dph})`
-        ).all(...rsIds, ...dates);
+      // Whether today falls within this event's date range
+      const eventEnd    = dates[dates.length - 1];
+      const isActiveNow = today >= r.start_date && today <= eventEnd;
 
-        for (const row of rows) {
-          if (!attendanceMap[row.request_student_id]) attendanceMap[row.request_student_id] = new Set();
-          attendanceMap[row.request_student_id].add(row.date);
-        }
-      }
+      // Days past event end with no coordinator confirmation (overdue warning)
+      const daysSinceEnd = r.status === 'pending_coordinator'
+        ? Math.floor((new Date(today) - new Date(eventEnd)) / 86400000)
+        : null;
+      const coordinatorOverdue = daysSinceEnd !== null && daysSinceEnd > 2;
 
-      const studentsWithAtt = students.map(s => {
-        const markedDates  = [...(attendanceMap[s.request_student_id] || [])];
-        const totalDays    = dates.length;
-        const markedCount  = markedDates.length;
-        return {
+      return {
+        id:                   r.id,
+        purpose:              r.purpose,
+        start_date:           r.start_date,
+        days:                 r.days,
+        start_time:           r.start_time,
+        end_time:             r.end_time,
+        status:               r.status,
+        department:           r.dept_name,
+        activity_incharge:    r.ai_name,
+        event_coordinator:    r.ec_name ?? null,
+        dates,
+        is_active_now:        isActiveNow,
+        coordinator_overdue:  coordinatorOverdue,
+        acknowledged:         ackedSet.has(r.id),
+        students:             students.map(s => ({
           id:                 s.id,
           name:               s.name,
           roll_no:            s.roll_no,
           request_student_id: s.request_student_id,
-          dates,
-          marked_dates:       markedDates,
-          marked_count:       markedCount,
-          total_days:         totalDays,
-          // compensation_status is only meaningful when approved
-          compensation_status: r.status === 'approved'
-            ? (markedCount === 0        ? 'none'
-              : markedCount < totalDays ? 'partial'
-              :                           'full')
-            : null,
-        };
-      });
-
-      return {
-        id:          r.id,
-        purpose:     r.purpose,
-        start_date:  r.start_date,
-        days:        r.days,
-        start_time:  r.start_time,
-        end_time:    r.end_time,
-        status:      r.status,
-        department:  r.dept_name,
-        activity_incharge: r.ai_name,
-        students:    studentsWithAtt,
+        })),
       };
     });
 
@@ -185,4 +211,4 @@ async function getClassSummary(req, res) {
   }
 }
 
-module.exports = { getForRequest, markAttendance, getClassSummary };
+module.exports = { getForRequest, markAttendance, acknowledgeRequest, getClassSummary };

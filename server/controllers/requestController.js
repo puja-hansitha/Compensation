@@ -37,16 +37,15 @@ async function getById(req, res) {
         'SELECT 1 FROM departments WHERE id = ? AND hod_id = ?'
       ).get(request.department.id, userId);
       hasAccess = !!row;
+    } else if (role === 'event_coordinator') {
+      hasAccess = request.event_coordinator && request.event_coordinator.id === userId;
     } else if (role === 'class_teacher') {
-      hasAccess = request.participants.some(p => p.class_id === classId);
-      if (!hasAccess) {
-        const row = db.prepare(
-          `SELECT 1 FROM request_students rs
-           JOIN users u ON rs.student_id = u.id
-           WHERE rs.request_id = ? AND u.class_id = ? LIMIT 1`
-        ).get(request.id, classId);
-        hasAccess = !!row;
-      }
+      const row = db.prepare(
+        `SELECT 1 FROM request_students rs
+         JOIN users u ON rs.student_id = u.id
+         WHERE rs.request_id = ? AND u.class_id = ? LIMIT 1`
+      ).get(request.id, classId);
+      hasAccess = !!row;
     }
 
     if (!hasAccess) {
@@ -63,8 +62,9 @@ async function getById(req, res) {
 async function create(req, res) {
   try {
     const {
-      department_id, activity_incharge_id, purpose, start_date, days,
-      start_time, end_time, undertaking_accepted, participants = [],
+      department_id, activity_incharge_id, event_coordinator_id,
+      purpose, start_date, days, start_time, end_time,
+      undertaking_accepted, participants = [],
     } = req.body;
 
     if (!department_id || !activity_incharge_id || !purpose || !start_date || !days || !start_time || !end_time) {
@@ -81,10 +81,21 @@ async function create(req, res) {
       return res.status(400).json({ success: false, message: 'Invalid activity in-charge selected.' });
     }
 
+    // Validate event coordinator if provided
+    if (event_coordinator_id) {
+      const ec = db.prepare(
+        "SELECT id FROM users WHERE id = ? AND role = 'event_coordinator' AND is_active = 1"
+      ).get(event_coordinator_id);
+      if (!ec) {
+        return res.status(400).json({ success: false, message: 'Invalid event coordinator selected.' });
+      }
+    }
+
     const participantIds = participants.map(p => p.student_id).filter(Boolean);
 
     const result = Request.create(
       { created_by: req.user.userId, department_id, activity_incharge_id,
+        event_coordinator_id: event_coordinator_id || null,
         purpose, start_date, days, start_time, end_time, undertaking_accepted },
       participantIds
     );
@@ -111,7 +122,19 @@ async function update(req, res) {
       return res.status(400).json({ success: false, message: 'Only rejected requests can be resubmitted.' });
     }
 
-    const { purpose, start_date, days, start_time, end_time, activity_incharge_id, participants } = req.body;
+    const { purpose, start_date, days, start_time, end_time,
+            activity_incharge_id, event_coordinator_id, participants } = req.body;
+
+    // Validate event coordinator if provided
+    if (event_coordinator_id) {
+      const ec = db.prepare(
+        "SELECT id FROM users WHERE id = ? AND role = 'event_coordinator' AND is_active = 1"
+      ).get(event_coordinator_id);
+      if (!ec) {
+        return res.status(400).json({ success: false, message: 'Invalid event coordinator selected.' });
+      }
+    }
+
     const participantIds = participants ? participants.map(p => p.student_id).filter(Boolean) : null;
 
     if (participantIds && !participantIds.includes(req.user.userId)) {
@@ -120,7 +143,8 @@ async function update(req, res) {
 
     const result = Request.update(
       requestId,
-      { purpose, start_date, days, start_time, end_time, activity_incharge_id },
+      { purpose, start_date, days, start_time, end_time,
+        activity_incharge_id, event_coordinator_id },
       participantIds
     );
 

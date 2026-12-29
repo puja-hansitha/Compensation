@@ -52,6 +52,9 @@ export const markAttendance = data =>
 export const getClassSummary = () =>
   api.get('/attendance/summary/my-class').then(r => r.data.data);
 
+export const acknowledgeRequest = requestId =>
+  api.post(`/attendance/acknowledge/${requestId}`).then(r => r.data.data);
+
 // ── Admin ─────────────────────────────────────────────────────────────────────
 export const getAdminUsers = (params = {}) =>
   api.get('/admin/users', { params }).then(r => r.data.data);
@@ -76,5 +79,8 @@ export const getDepartments = () =>
 
 export const getActivityIncharges = () =>
   api.get('/admin/activity-incharges').then(r => r.data.data);
+
+export const getEventCoordinators = () =>
+  api.get('/admin/event-coordinators').then(r => r.data.data);
 
 export default api;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getRequest, submitDecision, updateRequest, getDepartments, getActivityIncharges } from '../services/api.js';
+import { getRequest, submitDecision, updateRequest, getDepartments, getActivityIncharges, getEventCoordinators } from '../services/api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import StatusBadge from '../components/StatusBadge.jsx';
 
-const APPROVER_ROLES = ['activity_incharge', 'year_incharge', 'hod'];
+const APPROVER_ROLES = ['activity_incharge', 'year_incharge', 'hod', 'event_coordinator'];
 
 export default function RequestDetailPage() {
   const { id }   = useParams();
@@ -22,12 +22,13 @@ export default function RequestDetailPage() {
   const [acting,   setActing]   = useState(false);
 
   // Resubmit / edit form state
-  const [editing,       setEditing]       = useState(false);
-  const [departments,   setDepartments]   = useState([]);
-  const [incharges,     setIncharges]     = useState([]);
-  const [editForm,      setEditForm]      = useState({});
-  const [editError,     setEditError]     = useState('');
-  const [editLoading,   setEditLoading]   = useState(false);
+  const [editing,             setEditing]             = useState(false);
+  const [departments,         setDepartments]         = useState([]);
+  const [incharges,           setIncharges]           = useState([]);
+  const [eventCoordinators,   setEventCoordinators]   = useState([]);
+  const [editForm,            setEditForm]            = useState({});
+  const [editError,           setEditError]           = useState('');
+  const [editLoading,         setEditLoading]         = useState(false);
 
   useEffect(() => {
     loadRequest();
@@ -49,7 +50,16 @@ export default function RequestDetailPage() {
     if (user.role === 'year_incharge' || user.role === 'hod') {
       return request.status === 'pending_final';
     }
+    if (user.role === 'event_coordinator') {
+      return request.status === 'pending_coordinator' &&
+             request.event_coordinator?.id === user.id;
+    }
     return false;
+  }
+
+  function actionLabel() {
+    if (user.role === 'event_coordinator') return 'Coordinator Confirmation';
+    return 'Your Decision';
   }
 
   async function handleDecision(e) {
@@ -79,11 +89,13 @@ export default function RequestDetailPage() {
       start_time:           request.start_time,
       end_time:             request.end_time,
       activity_incharge_id: request.activity_incharge.id,
+      event_coordinator_id: request.event_coordinator?.id ?? '',
       participantInput:     request.participants.map(p => p.id).join(', '),
       department_id:        request.department.id,
     });
     getDepartments().then(setDepartments).catch(() => {});
     getActivityIncharges().then(setIncharges).catch(() => {});
+    getEventCoordinators().then(setEventCoordinators).catch(() => {});
     setEditing(true);
   }
 
@@ -107,6 +119,7 @@ export default function RequestDetailPage() {
         start_time:           editForm.start_time,
         end_time:             editForm.end_time,
         activity_incharge_id: Number(editForm.activity_incharge_id),
+        event_coordinator_id: editForm.event_coordinator_id ? Number(editForm.event_coordinator_id) : null,
         participants,
       });
       setEditing(false);
@@ -137,6 +150,9 @@ export default function RequestDetailPage() {
         <div className="detail-grid">
           <div><span className="label">Department</span><span>{request.department.name}</span></div>
           <div><span className="label">Activity In-charge</span><span>{request.activity_incharge.name}</span></div>
+          {request.event_coordinator && (
+            <div><span className="label">Event Coordinator</span><span>{request.event_coordinator.name}</span></div>
+          )}
           <div><span className="label">Start Date</span><span>{request.start_date?.slice(0, 10)}</span></div>
           <div><span className="label">Days</span><span>{request.days}</span></div>
           <div><span className="label">Time</span><span>{request.start_time} – {request.end_time}</span></div>
@@ -171,7 +187,11 @@ export default function RequestDetailPage() {
             <tbody>
               {request.approvals.map((a, i) => (
                 <tr key={i}>
-                  <td>Stage {a.stage}</td>
+                  <td>
+                    {a.stage === 1 && 'Stage 1 — Activity IC'}
+                    {a.stage === 2 && 'Stage 2 — HOD / Year IC'}
+                    {a.stage === 3 && 'Stage 3 — Event Coordinator'}
+                  </td>
                   <td>{a.approver.name}</td>
                   <td><span className={`badge badge-${a.decision}`}>{a.decision}</span></td>
                   <td>{a.reason ?? '—'}</td>
@@ -227,6 +247,14 @@ export default function RequestDetailPage() {
               </div>
             </div>
 
+            <div className="form-group">
+              <label>Event Coordinator <span className="muted">(optional)</span></label>
+              <select value={editForm.event_coordinator_id} onChange={setEF('event_coordinator_id')}>
+                <option value="">None</option>
+                {eventCoordinators.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+
             <div className="form-row">
               <div className="form-group">
                 <label>Start Date</label>
@@ -264,23 +292,33 @@ export default function RequestDetailPage() {
         </div>
       )}
 
-      {/* ── Approval action form ─────────────────────────────────────────── */}
+      {/* ── Approval / Coordinator action form ──────────────────────────── */}
       {canAct() && (
         <div className="card" style={{ marginTop: '1.5rem' }}>
-          <h3>Your Decision</h3>
+          <h3>{actionLabel()}</h3>
+
+          {user.role === 'event_coordinator' && (
+            <p className="muted" style={{ marginBottom: '1rem' }}>
+              Confirm whether the participants actually attended the event. 
+              Approving will unlock attendance marking for the class teacher.
+            </p>
+          )}
+
           <form onSubmit={handleDecision} className="form">
             {actError && <div className="alert alert-error">{actError}</div>}
 
             <div className="form-group">
-              <label>Decision</label>
+              <label>{user.role === 'event_coordinator' ? 'Confirmation' : 'Decision'}</label>
               <div className="radio-group">
                 <label className="radio-label">
                   <input type="radio" value="approved" checked={decision === 'approved'}
-                    onChange={() => setDecision('approved')} /> Approve
+                    onChange={() => setDecision('approved')} />
+                  {user.role === 'event_coordinator' ? 'Confirm Attendance' : 'Approve'}
                 </label>
                 <label className="radio-label">
                   <input type="radio" value="rejected" checked={decision === 'rejected'}
-                    onChange={() => setDecision('rejected')} /> Reject
+                    onChange={() => setDecision('rejected')} />
+                  {user.role === 'event_coordinator' ? 'Did Not Attend' : 'Reject'}
                 </label>
               </div>
             </div>
@@ -292,7 +330,11 @@ export default function RequestDetailPage() {
                   value={reason}
                   onChange={e => setReason(e.target.value)}
                   rows={3}
-                  placeholder="Explain the reason for rejection…"
+                  placeholder={
+                    user.role === 'event_coordinator'
+                      ? 'Explain why attendance is not confirmed…'
+                      : 'Explain the reason for rejection…'
+                  }
                   required
                 />
               </div>
@@ -300,7 +342,10 @@ export default function RequestDetailPage() {
 
             <div className="form-actions">
               <button type="submit" className={`btn ${decision === 'approved' ? 'btn-primary' : 'btn-danger'}`} disabled={acting}>
-                {acting ? 'Submitting…' : (decision === 'approved' ? 'Approve' : 'Reject')}
+                {acting ? 'Submitting…' : (decision === 'approved'
+                  ? (user.role === 'event_coordinator' ? 'Confirm Attendance' : 'Approve')
+                  : (user.role === 'event_coordinator' ? 'Mark as Did Not Attend' : 'Reject')
+                )}
               </button>
             </div>
           </form>

@@ -22,7 +22,7 @@ async function createUser(req, res) {
       return res.status(400).json({ success: false, message: 'name, email, password, and role are required.' });
     }
 
-    const validRoles = ['student', 'activity_incharge', 'year_incharge', 'hod', 'class_teacher', 'admin'];
+    const validRoles = ['student', 'activity_incharge', 'year_incharge', 'hod', 'class_teacher', 'event_coordinator', 'admin'];
     if (!validRoles.includes(role)) {
       return res.status(400).json({ success: false, message: 'Invalid role.' });
     }
@@ -166,4 +166,16 @@ async function listActivityIncharges(req, res) {
   }
 }
 
-module.exports = { listUsers, createUser, updateUser, deactivateUser, listClasses, createClass, listDepartments, listActivityIncharges };
+async function listEventCoordinators(req, res) {
+  try {
+    const rows = db.prepare(
+      "SELECT id, name FROM users WHERE role = 'event_coordinator' AND is_active = 1 ORDER BY name"
+    ).all();
+    return res.json({ success: true, data: rows });
+  } catch (err) {
+    console.error('admin listEventCoordinators error:', err);
+    return res.status(500).json({ success: false, message: 'Server error.' });
+  }
+}
+
+module.exports = { listUsers, createUser, updateUser, deactivateUser, listClasses, createClass, listDepartments, listActivityIncharges, listEventCoordinators };

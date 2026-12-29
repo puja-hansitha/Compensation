@@ -10,7 +10,7 @@ import ApprovalQueuePage from './pages/ApprovalQueuePage.jsx';
 import AttendancePage    from './pages/AttendancePage.jsx';
 import AdminPage         from './pages/AdminPage.jsx';
 
-const APPROVER_ROLES = ['activity_incharge', 'year_incharge', 'hod'];
+const APPROVER_ROLES = ['activity_incharge', 'year_incharge', 'hod', 'event_coordinator'];
 
 function RoleRedirect() {
   const { user } = useAuth();
@@ -67,7 +67,7 @@ export default function App() {
           } />
 
           <Route path="/requests/:id" element={
-            <ProtectedRoute roles={['student','activity_incharge','year_incharge','hod','class_teacher','admin']}>
+            <ProtectedRoute roles={['student','activity_incharge','year_incharge','hod','class_teacher','event_coordinator','admin']}>
               <RequestDetailPage />
             </ProtectedRoute>
           } />

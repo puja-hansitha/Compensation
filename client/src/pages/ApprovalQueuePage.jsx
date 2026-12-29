@@ -23,6 +23,7 @@ export default function ApprovalQueuePage() {
     activity_incharge: 'Assigned to You',
     year_incharge:     'Pending Final Approval (Your Department)',
     hod:               'Pending Final Approval (Your Department)',
+    event_coordinator: 'Pending Your Confirmation',
   };
 
   return (

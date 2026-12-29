@@ -4,19 +4,35 @@ import {
   getAdminClasses, createAdminClass, getDepartments,
 } from '../services/api.js';
 
-const ROLES = ['student', 'activity_incharge', 'year_incharge', 'hod', 'class_teacher', 'admin'];
+const ROLES = ['student', 'activity_incharge', 'year_incharge', 'hod', 'class_teacher', 'event_coordinator', 'admin'];
+
+const ROLE_LABELS = {
+  student:           'Student',
+  activity_incharge: 'Activity In-charge',
+  year_incharge:     'Year In-charge',
+  hod:               'HOD',
+  class_teacher:     'Class Teacher',
+  event_coordinator: 'Event Coordinator',
+  admin:             'Admin',
+};
 
 function UserTab() {
-  const [data,    setData]    = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error,   setError]   = useState('');
+  const [data,       setData]       = useState(null);
+  const [loading,    setLoading]    = useState(true);
+  const [error,      setError]      = useState('');
   const [roleFilter, setRoleFilter] = useState('');
-  const [page,    setPage]    = useState(1);
+  const [page,       setPage]       = useState(1);
 
   const [showForm, setShowForm] = useState(false);
   const [form,     setForm]     = useState({ name: '', email: '', password: '', role: 'student' });
   const [saving,   setSaving]   = useState(false);
   const [formErr,  setFormErr]  = useState('');
+
+  // Inline edit state
+  const [editingId,  setEditingId]  = useState(null);
+  const [editForm,   setEditForm]   = useState({});
+  const [editSaving, setEditSaving] = useState(false);
+  const [editErr,    setEditErr]    = useState('');
 
   function load() {
     setLoading(true);
@@ -50,6 +66,31 @@ function UserTab() {
     }
   }
 
+  function startEdit(u) {
+    setEditingId(u.id);
+    setEditForm({ name: u.name, email: u.email, role: u.role });
+    setEditErr('');
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditErr('');
+  }
+
+  async function handleUpdate(id) {
+    setEditErr('');
+    setEditSaving(true);
+    try {
+      await updateAdminUser(id, editForm);
+      setEditingId(null);
+      load();
+    } catch (err) {
+      setEditErr(err.response?.data?.message ?? 'Failed to update user.');
+    } finally {
+      setEditSaving(false);
+    }
+  }
+
   async function handleDeactivate(id) {
     if (!window.confirm('Deactivate this account?')) return;
     try {
@@ -66,7 +107,7 @@ function UserTab() {
         <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
           <select value={roleFilter} onChange={e => { setRoleFilter(e.target.value); setPage(1); }}>
             <option value="">All roles</option>
-            {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+            {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
           </select>
         </div>
         <button className="btn btn-primary" onClick={() => setShowForm(s => !s)}>
@@ -97,7 +138,7 @@ function UserTab() {
               <div className="form-group">
                 <label>Role *</label>
                 <select value={form.role} onChange={set('role')}>
-                  {ROLES.map(r => <option key={r} value={r}>{r}</option>)}
+                  {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                 </select>
               </div>
             </div>
@@ -110,6 +151,7 @@ function UserTab() {
         </div>
       )}
 
+      {editErr && <div className="alert alert-error" style={{ marginBottom: '1rem' }}>{editErr}</div>}
       {error   && <div className="alert alert-error">{error}</div>}
       {loading && <p className="muted">Loading…</p>}
 
@@ -121,20 +163,62 @@ function UserTab() {
             </thead>
             <tbody>
               {data.results.map(u => (
-                <tr key={u.id} style={{ opacity: u.is_active ? 1 : 0.5 }}>
-                  <td>{u.name}</td>
-                  <td>{u.email}</td>
-                  <td>{u.role}</td>
-                  <td>{u.roll_no ?? '—'}</td>
-                  <td>{u.is_active ? '✓' : '✗'}</td>
-                  <td>
-                    {u.is_active && (
-                      <button className="btn btn-sm btn-danger" onClick={() => handleDeactivate(u.id)}>
-                        Deactivate
+                editingId === u.id ? (
+                  <tr key={u.id} style={{ background: '#f8f9fa' }}>
+                    <td>
+                      <input
+                        type="text"
+                        value={editForm.name}
+                        onChange={e => setEditForm(f => ({ ...f, name: e.target.value }))}
+                        style={{ width: '100%' }}
+                      />
+                    </td>
+                    <td>
+                      <input
+                        type="email"
+                        value={editForm.email}
+                        onChange={e => setEditForm(f => ({ ...f, email: e.target.value }))}
+                        style={{ width: '100%' }}
+                      />
+                    </td>
+                    <td>
+                      <select
+                        value={editForm.role}
+                        onChange={e => setEditForm(f => ({ ...f, role: e.target.value }))}
+                      >
+                        {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                      </select>
+                    </td>
+                    <td>{u.roll_no ?? '—'}</td>
+                    <td>{u.is_active ? '✓' : '✗'}</td>
+                    <td style={{ display: 'flex', gap: '0.4rem' }}>
+                      <button className="btn btn-sm btn-primary" disabled={editSaving} onClick={() => handleUpdate(u.id)}>
+                        {editSaving ? '…' : 'Save'}
                       </button>
-                    )}
-                  </td>
-                </tr>
+                      <button className="btn btn-sm btn-outline" onClick={cancelEdit}>Cancel</button>
+                    </td>
+                  </tr>
+                ) : (
+                  <tr key={u.id} style={{ opacity: u.is_active ? 1 : 0.5 }}>
+                    <td>{u.name}</td>
+                    <td>{u.email}</td>
+                    <td>{ROLE_LABELS[u.role] ?? u.role}</td>
+                    <td>{u.roll_no ?? '—'}</td>
+                    <td>{u.is_active ? '✓' : '✗'}</td>
+                    <td style={{ display: 'flex', gap: '0.4rem' }}>
+                      {u.is_active && (
+                        <>
+                          <button className="btn btn-sm btn-outline" onClick={() => startEdit(u)}>
+                            Edit
+                          </button>
+                          <button className="btn btn-sm btn-danger" onClick={() => handleDeactivate(u.id)}>
+                            Deactivate
+                          </button>
+                        </>
+                      )}
+                    </td>
+                  </tr>
+                )
               ))}
             </tbody>
           </table>
